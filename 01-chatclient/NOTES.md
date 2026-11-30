@@ -62,6 +62,21 @@ This uses a fake "X-ray" ChatModel that prints what Spring AI hands it. There is
 - Would my own logging advisor see the JSON instructions from `entity()`?
 - Why is `ToolCallingAdvisor` added when I have no tools? What does it cost?
 
+## My answers (30 Nov), with corrections
+1. **Model called by the last advisor?** Me: "because we want the chaining."
+   - Fuller answer: the model call becomes *just another link*. Every cross-cutting job (memory, RAG, logging, tools, safety) gets one shape: change the request on the way in, change the response on the way out.
+   - Any advisor can also **stop early** without calling the model (a cache, a safety block).
+   - It's the servlet `FilterChain` pattern, with the model in the servlet's place.
+   - Ordering: `OrderComparator.sort` (`DefaultAroundAdvisorChain.java:279`), and `ChatModelCallAdvisor` returns `LOWEST_PRECEDENCE` (`ChatModelCallAdvisor.java:102-103`).
+2. **Would my logging advisor see the `entity()` JSON instructions?** Me: "no."
+   - Correct. They're added inside `ChatModelCallAdvisor` (`:55`), and that advisor is always last, so every other advisor runs before the text exists.
+   - To log the real prompt, log inside the `ChatModel` itself, or use observability (week 5).
+3. **Why `ToolCallingAdvisor` with no tools?** Me: "in case the model decides to call tools."
+   - Right idea. The advisor runs the **tool loop**: call the model; if the reply asks for a tool, run it and call again (`do { … } while`, `ToolCallingAdvisor.java:169+`).
+   - With no tool options it skips straight through. `ToolCallingAdvisor.java:149-151`: `if (!(options instanceof ToolCallingChatOptions)) return callAdvisorChain.nextCall(...)`.
+   - **That is exactly line 151 in my E2 stack trace.** My fake model has plain options, so it took the skip path.
+   - Link to embabel: embabel runs **its own** tool loop (`DefaultToolLoop`) instead of this one. Same idea, two implementations. That's week 6.
+
 ## What surprised me
 -
 
