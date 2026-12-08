@@ -7,3 +7,6 @@ build/
 .env
 *.env
 application-local.*
+
+# LinkedIn drafts stay local
+**/POST.md

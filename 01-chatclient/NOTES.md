@@ -78,7 +78,12 @@ This uses a fake "X-ray" ChatModel that prints what Spring AI hands it. There is
    - Link to embabel: embabel runs **its own** tool loop (`DefaultToolLoop`) instead of this one. Same idea, two implementations. That's week 6.
 
 ## What surprised me
--
+- **One starter builds a whole AI stack.** About 20 auto-configurations and 7 OpenAI models (chat, embedding, image, speech, …), plus memory and a tool manager, all from one dependency.
+- **ChatClient never calls the model.** The last advisor in a chain does, and the chain already had two advisors I never added.
+- **`.system()` replaces, it doesn't add.** The per-call system prompt overwrote the default completely.
+- **`.entity()` edits my message.** About 15 lines of JSON instructions and a schema get appended to my user message at the very last step (`ChatModelCallAdvisor.java:55`), invisible to every other advisor.
 
-## Still unclear
--
+## Still unclear → explained (8 Dec)
+- **Why prototype scope?** The builder is mutable (`defaultSystem`, `defaultAdvisors`). A shared one would leak one class's defaults into another's. With prototype scope, every injection point gets a fresh builder.
+- **How are advisors ordered?** Each advisor has `getOrder()`, sorted by `OrderComparator` (`DefaultAroundAdvisorChain.java:279`). The lowest number is outermost: it runs first on the way in and last on the way out, like an onion. `ChatModelCallAdvisor` is `LOWEST_PRECEDENCE` (`:102-103`), so it is always the innermost, the one that calls the model.
+- **What does the tool loop do?** If the model replies "call `getWeather(Paris)`" instead of text, `ToolCallingAdvisor` runs that method, adds the result to the conversation, and calls the model again, until a plain-text answer comes back (`ToolCallingAdvisor.java:169+`). With no tools it skips straight through (`:149-151`).
